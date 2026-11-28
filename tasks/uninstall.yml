@@ -72,6 +72,7 @@
               {{ jellyfin_container_network }}
           register: jellyfin_network_deletion_result
           changed_when: jellyfin_container_network in jellyfin_network_deletion_result.stdout
+          failed_when: jellyfin_network_deletion_result.rc != 0 and 'not found' not in jellyfin_network_deletion_result.stderr
 
 - name: Check existence of Jellyfin local data path
   ansible.builtin.stat:
