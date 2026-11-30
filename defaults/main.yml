@@ -37,7 +37,7 @@ jellyfin_gpu_bind_path: ""
 # Renovate derives this from the image's `<version>ubu<base>-ls<build>` tags (see renovate.json).
 # renovate: datasource=docker depName=ghcr.io/linuxserver/jellyfin versioning=loose
 jellyfin_version: "12.4"
-jellyfin_arch: amd64
+jellyfin_architecture: amd64
 
 # Controls what user the Jellyfin process is run as inside of the container
 # The UID and GID below of '0' indicates 'root'

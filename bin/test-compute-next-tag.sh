@@ -59,7 +59,7 @@ scenario() {
 
 		# renovate: datasource=docker depName=ghcr.io/linuxserver/jellyfin versioning=semver
 		jellyfin_version: 10.11.11
-		jellyfin_arch: amd64
+		jellyfin_architecture: amd64
 
 		jellyfin_container_image: "{{ jellyfin_container_image_registry_prefix }}linuxserver/jellyfin:{{ jellyfin_container_image_tag }}"
 		jellyfin_container_image_tag: "{{ jellyfin_version }}"

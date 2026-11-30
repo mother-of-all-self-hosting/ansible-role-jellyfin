@@ -12,6 +12,7 @@
       Please change your configuration to rename the variable (`{{ item.old }}` -> `{{ item.new }}`).
   when: "lookup('ansible.builtin.varnames', ('^' + item.old + '$'), wantlist=True) | length > 0"
   with_items:
+    - { "old": "jellyfin_arch", "new": "jellyfin_architecture" }
     - { "old": "jellyfin_container_http_bind_port", "new": "jellyfin_container_http_host_bind_port" }
     - { "old": "jellyfin_timezone", "new": "jellyfin_environment_variables_tz" }
     - { "old": "jellyfin_container_additional_environment_variables", "new": "jellyfin_environment_variables_additional_variables" }
@@ -22,9 +23,9 @@
 - name: Fail if Jellyfin architecture is not supported
   ansible.builtin.fail:
     msg: >-
-      Your configuration specifies a CPU architecture (`{{ jellyfin_arch }}`) which is not currently supported.
+      Your configuration specifies a CPU architecture (`{{ jellyfin_architecture }}`) which is not currently supported.
       This Jellyfin role also does not support self-building yet, so it's not possible to make use of it.
-  when: "jellyfin_arch not in ['amd64', 'arm64']"
+  when: "jellyfin_architecture not in ['amd64', 'arm64']"
 
 - name: Validate Jellyfin Traefik configuration
   when: jellyfin_container_labels_traefik_enabled | bool
