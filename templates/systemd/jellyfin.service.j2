@@ -64,7 +64,7 @@ ExecStartPre={{ devture_systemd_docker_base_host_command_docker }} create \
       {% for arg in jellyfin_container_extra_arguments %}
       {{ arg }} \
       {% endfor %}
-      {{ jellyfin_container_image }} \
+      {{ jellyfin_container_image_self_build_name if jellyfin_container_image_self_build else jellyfin_container_image }} \
       {% for arg in jellyfin_process_extra_arguments %}
       {{ arg }} \
       {% endfor %}
