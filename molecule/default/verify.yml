@@ -27,12 +27,12 @@
     # here rather than read back out of the inventory, so that a verify run
     # compares the running container against something stated, not against
     # whatever the scenario happens to say at the time.
-    jellyfin_expected_uid: 0
-    jellyfin_expected_gid: 0
-    jellyfin_expected_hostname: jellyfin.molecule.local
-    jellyfin_expected_path_prefix: /jellyfin-ui
-    jellyfin_expected_timezone: Asia/Tokyo
-    jellyfin_expected_timezone_abbreviation: JST
+    jellyfin_verify_uid: 0
+    jellyfin_verify_gid: 0
+    jellyfin_verify_hostname: jellyfin.molecule.local
+    jellyfin_verify_path_prefix: /jellyfin-ui
+    jellyfin_verify_timezone: Asia/Tokyo
+    jellyfin_verify_timezone_abbreviation: JST
 
     jellyfin_verify_units:
       - jellyfin.service
@@ -52,7 +52,7 @@
         # resolved inside the `jellyfin_defaults` namespace, so the expected tag is built here.
         - name: Determine the image tag the role pins
           ansible.builtin.set_fact:
-            jellyfin_expected_image_tag: "version-{{ jellyfin_defaults.jellyfin_version }}{{ jellyfin_defaults.jellyfin_container_image_tag_base_suffix }}"
+            jellyfin_verify_image_tag: "version-{{ jellyfin_defaults.jellyfin_version }}{{ jellyfin_defaults.jellyfin_container_image_tag_base_suffix }}"
 
         # ------------------------------------------------------------------
         # The negative control, started first so that it boots alongside the
@@ -182,7 +182,7 @@
             that:
               # Jellyfin reports a two-part version with a trailing `.0` (`12.1` reports `12.1.0`)
               - jellyfin_public_info.json.Version is match((jellyfin_defaults.jellyfin_version | regex_escape) ~ '(\\.0)?$')
-              - jellyfin_container.Config.Image is search(':' ~ (jellyfin_expected_image_tag | regex_escape) ~ '$')
+              - jellyfin_container.Config.Image is search(':' ~ (jellyfin_verify_image_tag | regex_escape) ~ '$')
               - jellyfin_container.Config.Labels['org.opencontainers.image.version'] is match((jellyfin_defaults.jellyfin_version | regex_escape) ~ (jellyfin_defaults.jellyfin_container_image_tag_base_suffix | regex_escape) ~ '-ls[0-9]+$')
             fail_msg: "Jellyfin reports {{ jellyfin_public_info.json.Version | default('none') }}, expected {{ jellyfin_defaults.jellyfin_version }}"
             success_msg: "Jellyfin reports {{ jellyfin_public_info.json.Version }}"
@@ -468,9 +468,9 @@
         - name: Assert that the role's uid and gid reached the container
           ansible.builtin.assert:
             that:
-              - jellyfin_container.Config.User == (jellyfin_expected_uid | string) ~ ':' ~ (jellyfin_expected_gid | string)
-              - ('PUID=' ~ jellyfin_expected_uid) in jellyfin_container.Config.Env
-              - ('PGID=' ~ jellyfin_expected_gid) in jellyfin_container.Config.Env
+              - jellyfin_container.Config.User == (jellyfin_verify_uid | string) ~ ':' ~ (jellyfin_verify_gid | string)
+              - ('PUID=' ~ jellyfin_verify_uid) in jellyfin_container.Config.Env
+              - ('PGID=' ~ jellyfin_verify_gid) in jellyfin_container.Config.Env
             fail_msg: >-
               The container runs as {{ jellyfin_container.Config.User }}
               with {{ jellyfin_container.Config.Env | select('match', 'P[UG]ID=') | list }}
@@ -479,14 +479,14 @@
         - name: Assert that the role's timezone reached the container environment
           ansible.builtin.assert:
             that:
-              - ('TZ=' ~ jellyfin_expected_timezone) in jellyfin_container.Config.Env
-            fail_msg: "templates/env.j2 did not put TZ={{ jellyfin_expected_timezone }} on the container"
-            success_msg: "The container environment carries TZ={{ jellyfin_expected_timezone }}"
+              - ('TZ=' ~ jellyfin_verify_timezone) in jellyfin_container.Config.Env
+            fail_msg: "templates/env.j2 did not put TZ={{ jellyfin_verify_timezone }} on the container"
+            success_msg: "The container environment carries TZ={{ jellyfin_verify_timezone }}"
 
         - name: Assert that the container image is the pinned version
           ansible.builtin.assert:
             that:
-              - jellyfin_container.Config.Image == 'ghcr.io/linuxserver/jellyfin:' ~ jellyfin_expected_image_tag
+              - jellyfin_container.Config.Image == 'ghcr.io/linuxserver/jellyfin:' ~ jellyfin_verify_image_tag
             fail_msg: >-
               The container runs {{ jellyfin_container.Config.Image }}, not the
               {{ jellyfin_defaults.jellyfin_version }} pinned in defaults/main.yml
@@ -500,11 +500,11 @@
           ansible.builtin.assert:
             that:
               - jellyfin_container.Config.Labels['traefik.enable'] == 'true'
-              - jellyfin_container.Config.Labels['traefik.http.routers.jellyfin.rule'] == 'Host(`' ~ jellyfin_expected_hostname ~ '`) && PathPrefix(`' ~ jellyfin_expected_path_prefix ~ '`)'
-              - jellyfin_container.Config.Labels['traefik.http.middlewares.jellyfin-strip-prefix.stripprefix.prefixes'] == jellyfin_expected_path_prefix
+              - jellyfin_container.Config.Labels['traefik.http.routers.jellyfin.rule'] == 'Host(`' ~ jellyfin_verify_hostname ~ '`) && PathPrefix(`' ~ jellyfin_verify_path_prefix ~ '`)'
+              - jellyfin_container.Config.Labels['traefik.http.middlewares.jellyfin-strip-prefix.stripprefix.prefixes'] == jellyfin_verify_path_prefix
               - jellyfin_container.Config.Labels['traefik.http.services.jellyfin.loadbalancer.server.port'] == '8096'
             fail_msg: "The Traefik labels are not what templates/labels.j2 should have produced: {{ jellyfin_container.Config.Labels }}"
-            success_msg: "The Traefik labels route {{ jellyfin_expected_hostname }}{{ jellyfin_expected_path_prefix }} to port 8096"
+            success_msg: "The Traefik labels route {{ jellyfin_verify_hostname }}{{ jellyfin_verify_path_prefix }} to port 8096"
 
         - name: Assert that the additional labels and extra arguments reached the container
           ansible.builtin.assert:
@@ -530,13 +530,13 @@
         - name: Assert that the Jellyfin process runs in the role's timezone, as the role's user
           ansible.builtin.assert:
             that:
-              - jellyfin_process_identity.stdout_lines[0] == jellyfin_expected_timezone_abbreviation
-              - jellyfin_process_identity.stdout_lines[1] == jellyfin_expected_uid | string
-              - jellyfin_process_identity.stdout_lines[2] == jellyfin_expected_gid | string
+              - jellyfin_process_identity.stdout_lines[0] == jellyfin_verify_timezone_abbreviation
+              - jellyfin_process_identity.stdout_lines[1] == jellyfin_verify_uid | string
+              - jellyfin_process_identity.stdout_lines[2] == jellyfin_verify_gid | string
             fail_msg: >-
               The container reports zone/uid/gid {{ jellyfin_process_identity.stdout_lines }},
-              expected [{{ jellyfin_expected_timezone_abbreviation }},
-              {{ jellyfin_expected_uid }}, {{ jellyfin_expected_gid }}]
+              expected [{{ jellyfin_verify_timezone_abbreviation }},
+              {{ jellyfin_verify_uid }}, {{ jellyfin_verify_gid }}]
             success_msg: >-
               The Jellyfin process runs in {{ jellyfin_process_identity.stdout_lines[0] }}
               as {{ jellyfin_process_identity.stdout_lines[1] }}:{{ jellyfin_process_identity.stdout_lines[2] }}
