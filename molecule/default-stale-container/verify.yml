@@ -1,0 +1,129 @@
+# SPDX-FileCopyrightText: 2026 Slavi Pantaleev
+# SPDX-FileCopyrightText: 2026 spatterlight
+# SPDX-FileCopyrightText: 2026 Suguru Hirahara
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+- name: Run the default scenario's Jellyfin verification before making changes
+  ansible.builtin.import_playbook: ../default/verify.yml
+
+# A container's configuration (environment variables, labels, etc.) is frozen at creation time.
+#
+# This scenario emulates a run which changed Jellyfin's configuration,
+# but did not get to restart the service (e.g. because it failed midway).
+#
+# It then verifies that:
+# - subsequent runs still consider a restart necessary, even though the configuration files no longer change
+# - running in check mode works and does not restart anything
+# - once the service manager restarts the service, the container is no longer considered stale
+- name: Verify Jellyfin recovers from a stale container
+  hosts: all
+  become: true
+  gather_facts: true
+
+  tasks:
+    - name: Retrieve the original Jellyfin container ID
+      ansible.builtin.command:
+        cmd: docker inspect --type=container --format={{ '{{' }}.Id{{ '}}' }} jellyfin
+      register: jellyfin_original_container_id
+      changed_when: false
+
+    # The default verification pins the timezone but reads the published server URL from here,
+    # so its second run checks that the restarted container picked up the change.
+    - name: Change the Jellyfin configuration
+      ansible.builtin.set_fact:
+        jellyfin_published_server_url: http://jellyfin-stale-container.molecule.invalid:8096
+
+    - name: Apply the changed configuration without restarting Jellyfin
+      ansible.builtin.include_role:
+        name: "{{ role_name }}"
+        public: true
+      loop:
+        - com.devture.ansible.role.playbook_help
+        - com.devture.ansible.role.systemd_docker_base
+      loop_control:
+        loop_var: role_name
+
+    - name: Install Jellyfin with the changed configuration
+      ansible.builtin.include_role:
+        name: "{{ lookup('env', 'MOLECULE_PROJECT_DIRECTORY') | basename }}"
+        tasks_from: install
+        public: true
+
+    - name: Assert that a Jellyfin restart is considered necessary
+      ansible.builtin.assert:
+        that: jellyfin_restart_necessary | bool
+        fail_msg: "A Jellyfin restart is not considered necessary, even though its configuration changed"
+
+    - name: Install Jellyfin again, without any configuration changes
+      ansible.builtin.include_role:
+        name: "{{ lookup('env', 'MOLECULE_PROJECT_DIRECTORY') | basename }}"
+        tasks_from: install
+        public: true
+
+    - name: Assert that a Jellyfin restart is still considered necessary
+      ansible.builtin.assert:
+        that:
+          - jellyfin_restart_necessary | bool
+          - jellyfin_container_stale | bool
+        fail_msg: >-
+          A Jellyfin restart is no longer considered necessary,
+          even though the running container was created from an older configuration
+
+    - name: Install Jellyfin again, in check mode
+      ansible.builtin.include_role:
+        name: "{{ lookup('env', 'MOLECULE_PROJECT_DIRECTORY') | basename }}"
+        tasks_from: install
+        public: true
+        apply:
+          check_mode: true
+
+    - name: Assert that a Jellyfin restart is still considered necessary in check mode
+      ansible.builtin.assert:
+        that:
+          - jellyfin_restart_necessary | bool
+          - jellyfin_container_stale | bool
+        fail_msg: "A Jellyfin restart is not considered necessary in check mode, even though the running container is stale"
+
+    - name: Assert that the original Jellyfin container is still running
+      ansible.builtin.command:
+        cmd: docker inspect --type=container --format={{ '{{' }}.Id{{ '}}' }} jellyfin
+      register: jellyfin_container_id
+      changed_when: false
+      failed_when: jellyfin_container_id.stdout != jellyfin_original_container_id.stdout
+
+    # Emulates the service manager, which restarts services that are considered to need a restart.
+    - name: Restart Jellyfin, because a restart is considered necessary
+      ansible.builtin.systemd_service:
+        name: jellyfin.service
+        state: restarted
+        daemon_reload: true
+      when: jellyfin_restart_necessary | bool
+
+    - name: Retrieve the new Jellyfin container ID
+      ansible.builtin.command:
+        cmd: docker inspect --type=container --format={{ '{{' }}.Id{{ '}}' }} jellyfin
+      register: jellyfin_new_container_id
+      changed_when: false
+
+    - name: Assert that Jellyfin was restarted
+      ansible.builtin.assert:
+        that: jellyfin_new_container_id.stdout != jellyfin_original_container_id.stdout
+        fail_msg: "The Jellyfin container was not recreated"
+
+    - name: Install Jellyfin again, after the restart
+      ansible.builtin.include_role:
+        name: "{{ lookup('env', 'MOLECULE_PROJECT_DIRECTORY') | basename }}"
+        tasks_from: install
+        public: true
+
+    - name: Assert that a Jellyfin restart is no longer considered necessary
+      ansible.builtin.assert:
+        that:
+          - not jellyfin_container_stale | bool
+          - not jellyfin_restart_necessary | bool
+        fail_msg: "A Jellyfin restart is considered necessary, even though the running container is up to date"
+
+- name: Run the default scenario's Jellyfin verification after the restart
+  ansible.builtin.import_playbook: ../default/verify.yml

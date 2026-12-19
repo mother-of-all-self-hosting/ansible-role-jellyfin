@@ -43,7 +43,7 @@ pip3 install -r ./molecule/requirements.txt
 
 ## Scenarios
 
-Currently there is one testing scenario available.
+Currently these testing scenarios are available:
 
 ### `default`
 
@@ -58,6 +58,10 @@ Installs Jellyfin the way the role would, then checks the running instance. The 
 - **Hardware transcoding**: `jellyfin_gpu_path` / `jellyfin_gpu_bind_path` exist to hand a GPU (`/dev/dri`) to the container, and `jellyfin_container_runtime` / `jellyfin_nvidia_visible_devices` exist to do the NVIDIA equivalent. The GitHub CI runner happens to have neither a GPU nor the NVIDIA container toolkit. The scenario therefore exercises these settings only up to the boundary that GitHub can currently reach: it passes through a device that does exist (`/dev/null`) and selects the runtime that is always installed (`runc`), and asserts that both arrive in the container's definition.
 - **Media playback**: No media is placed in the library and no library scan is run.
 - **The first-run wizard as a security boundary**: The scenario completes the wizard itself. On a real deployment the wizard is open to anonymous callers from the moment the service starts until somebody completes it, which the scenario demonstrates against the unconfigured control container rather than papering over.
+
+### `default-stale-container`
+
+Tests that Jellyfin is still considered to need a restart when its configuration changed, but the service was not restarted afterwards (e.g. because a previous run failed midway).
 
 ## Running
 

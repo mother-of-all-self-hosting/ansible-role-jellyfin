@@ -1,0 +1,137 @@
+# SPDX-FileCopyrightText: 2026 Slavi Pantaleev
+# SPDX-FileCopyrightText: 2026 spatterlight
+# SPDX-FileCopyrightText: 2026 Suguru Hirahara
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+dependency:
+  name: galaxy
+  options:
+    requirements-file: requirements.yml
+    force: true
+driver:
+  name: docker
+platforms:
+  - name: jellyfin-${MOLECULE_DISTRO:-ubuntu2604}-default-stale-container
+    image: "geerlingguy/docker-${MOLECULE_DISTRO:-ubuntu2604}-ansible:latest"
+    command: ${MOLECULE_DOCKER_COMMAND:-""}
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+      # Docker inside the instance stores images via containerd. Its storage
+      # cannot use overlay on top of the instance's own overlay filesystem, so a
+      # volume puts it on a real filesystem.
+      - /var/lib/containerd
+    # Remove volumes along with the instance, so that local runs do not leave
+    # gigabytes behind.
+    keep_volumes: false
+    cgroupns_mode: host
+    privileged: true
+    pre_build_image: true
+provisioner:
+  name: ansible
+  playbooks:
+    prepare: ../default/prepare.yml
+    converge: ../default/converge.yml
+  config_options:
+    defaults:
+      callback_result_format: yaml
+  inventory:
+    group_vars:
+      all:
+        # Helper variables
+        jellyfin_debug_service_enabled: false
+        jellyfin_restarts_check_enabled: true
+
+        # The host directory mounted into the container through
+        # `jellyfin_container_additional_volumes_custom`, and the file placed in it by
+        # prepare.yml. Reading that file from inside the container is what
+        # proves the additional volumes reach the systemd unit rather than
+        # being merely declared in defaults/main.yml.
+        jellyfin_molecule_extra_volume_src: /jellyfin-molecule-extra
+        jellyfin_molecule_extra_volume_dst: /molecule-extra
+        jellyfin_molecule_extra_volume_marker: only-a-real-bind-mount-can-read-this
+
+        # Files placed on the host under the paths the role bind-mounts. Jellyfin
+        # itself is asked to list them back, so a mount that docker accepted but
+        # the process cannot see does not pass.
+        jellyfin_molecule_marker_filename: jellyfin-molecule-marker.txt
+
+        # The container and network names the role derives from its identifier.
+        # Role defaults are not in scope in a verify play, so they are spelled out.
+        jellyfin_molecule_container: jellyfin
+        jellyfin_molecule_network: jellyfin
+
+        # An unconfigured Jellyfin from the very same image, started by the
+        # verification with none of the role's environment file, labels or bind
+        # mounts. Claims the scenario makes about the role are also put to this
+        # container, which must not be able to satisfy them.
+        jellyfin_molecule_control_container: jellyfin-molecule-control
+        jellyfin_molecule_control_bind_port: 18096
+
+        # Jellyfin's first-run wizard is open to anonymous callers until it is
+        # completed. The verification completes it, which is both how it gets an
+        # access token to reach the authenticated API with, and how it proves
+        # that the library database on the role's bind mount is writable.
+        jellyfin_molecule_admin_username: molecule-admin
+        jellyfin_molecule_admin_password: molecule-admin-password
+
+        jellyfin_media_bind_path: /media
+
+        # Device passthrough, exercised up to the boundary CI allows: a runner
+        # has no /dev/dri, so a device that does exist is passed through instead.
+        # See molecule/README.md for what this does and does not prove.
+        jellyfin_gpu_path: /dev/null
+        jellyfin_gpu_bind_path: /dev/jellyfin-molecule-gpu
+
+        jellyfin_hostname: jellyfin.molecule.local
+
+        # A non-root path prefix exercises the strip-prefix and slashless
+        # redirect middlewares in templates/labels.j2.
+        jellyfin_path_prefix: /jellyfin-ui
+
+        # Bound to the loopback interface of the test container only. Nothing
+        # is published to the machine running Molecule, so two scenarios can
+        # run side by side without fighting over a port.
+        jellyfin_container_http_host_bind_port: "127.0.0.1:8096"
+
+        jellyfin_container_additional_volumes_custom:
+          - type: bind
+            src: "{{ jellyfin_molecule_extra_volume_src }}"
+            dst: "{{ jellyfin_molecule_extra_volume_dst }}"
+            options: readonly
+
+        jellyfin_container_labels_traefik_enabled: true
+
+        jellyfin_container_labels_traefik_middleware_basic_auth_enabled: false
+
+        jellyfin_container_labels_additional_labels:
+          - mash.molecule.additional-label=set-by-the-role
+
+        jellyfin_container_extra_arguments:
+          - "--label=mash.molecule.extra-argument=set-by-the-role"
+
+        # Reaches the process only through `JELLYFIN_PublishedServerUrl` in the
+        # rendered environment file, and comes back out of the unauthenticated
+        # /System/Info/Public endpoint as `LocalAddress`. A stock container
+        # reports its own listening address there instead.
+        jellyfin_published_server_url: http://jellyfin.molecule.invalid:8096
+
+        # `runc` is the runtime docker would have used anyway, so this changes
+        # nothing about how the container runs - it exists to render the
+        # `--runtime` branch of the systemd unit, which is otherwise only ever
+        # rendered on a machine with an NVIDIA GPU.
+        jellyfin_container_runtime: runc
+
+        # Neither the role's default of UTC nor the test host's zone, so
+        # that the timezone the container ends up in can only have come from
+        # templates/env.j2.
+        jellyfin_environment_variables_tz: Asia/Tokyo
+
+        jellyfin_environment_variables_additional_variables: |
+          JELLYFIN_MOLECULE_MARKER=applied
+  env:
+    # Workaround for https://github.com/ansible/molecule/issues/4391
+    ANSIBLE_ROLES_PATH: ${MOLECULE_PROJECT_DIRECTORY}/..:/.ansible/roles:/usr/share/ansible/roles:/etc/ansible/roles:~/.ansible/roles
+verifier:
+  name: ansible
