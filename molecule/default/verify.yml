@@ -198,7 +198,10 @@
               not the configured {{ jellyfin_published_server_url }}
             success_msg: "Jellyfin reports the configured published server URL"
 
+        # A verification that runs again later in the same playbook run, as the
+        # stale-container scenario's does, finds the wizard completed by the first one.
         - name: Assert the Jellyfin first-run wizard has not been completed yet
+          when: not jellyfin_molecule_wizard_completed | default(false)
           ansible.builtin.assert:
             that: not jellyfin_public_info.json.StartupWizardCompleted
             fail_msg: "Jellyfin reports its first-run wizard as already completed before the verification ran it"
@@ -219,57 +222,64 @@
         # authenticated API.
         # ------------------------------------------------------------------
 
-        - name: Configure the Jellyfin first-run wizard
-          ansible.builtin.uri:
-            url: "{{ jellyfin_molecule_url }}/Startup/Configuration"
-            method: POST
-            body_format: json
-            body:
-              UICulture: en-US
-              MetadataCountryCode: US
-              PreferredMetadataLanguage: en
-            status_code: [204]
-          changed_when: true
+        - name: Run the Jellyfin first-run wizard, unless an earlier verification in this playbook run did
+          when: not jellyfin_molecule_wizard_completed | default(false)
+          block:
+            - name: Configure the Jellyfin first-run wizard
+              ansible.builtin.uri:
+                url: "{{ jellyfin_molecule_url }}/Startup/Configuration"
+                method: POST
+                body_format: json
+                body:
+                  UICulture: en-US
+                  MetadataCountryCode: US
+                  PreferredMetadataLanguage: en
+                status_code: [204]
+              changed_when: true
 
-        # Not decoration: GET /Startup/User is what makes Jellyfin initialize its
-        # user store, and POST /Startup/User answers 404 until it has. The web
-        # wizard performs this GET when it opens the account step, so a scenario
-        # that skips it hits a 404 that has nothing to do with the role.
-        - name: Read the Jellyfin first-run wizard user
-          ansible.builtin.uri:
-            url: "{{ jellyfin_molecule_url }}/Startup/User"
-            method: GET
-            status_code: [200, 404, 500, 503]
-          register: jellyfin_wizard_user
-          until: jellyfin_wizard_user.status == 200
-          retries: 30
-          delay: 2
-          changed_when: false
-          failed_when: false
+            # Not decoration: GET /Startup/User is what makes Jellyfin initialize its
+            # user store, and POST /Startup/User answers 404 until it has. The web
+            # wizard performs this GET when it opens the account step, so a scenario
+            # that skips it hits a 404 that has nothing to do with the role.
+            - name: Read the Jellyfin first-run wizard user
+              ansible.builtin.uri:
+                url: "{{ jellyfin_molecule_url }}/Startup/User"
+                method: GET
+                status_code: [200, 404, 500, 503]
+              register: jellyfin_wizard_user
+              until: jellyfin_wizard_user.status == 200
+              retries: 30
+              delay: 2
+              changed_when: false
+              failed_when: false
 
-        - name: Assert the Jellyfin first-run wizard is ready to take an administrator
-          ansible.builtin.assert:
-            that: jellyfin_wizard_user.status == 200
-            fail_msg: "/Startup/User answered {{ jellyfin_wizard_user.status | default('none') }}; the wizard never became ready"
-            success_msg: "The first-run wizard is ready"
+            - name: Assert the Jellyfin first-run wizard is ready to take an administrator
+              ansible.builtin.assert:
+                that: jellyfin_wizard_user.status == 200
+                fail_msg: "/Startup/User answered {{ jellyfin_wizard_user.status | default('none') }}; the wizard never became ready"
+                success_msg: "The first-run wizard is ready"
 
-        - name: Create the Jellyfin administrator through the first-run wizard
-          ansible.builtin.uri:
-            url: "{{ jellyfin_molecule_url }}/Startup/User"
-            method: POST
-            body_format: json
-            body:
-              Name: "{{ jellyfin_molecule_admin_username }}"
-              Password: "{{ jellyfin_molecule_admin_password }}"
-            status_code: [204]
-          changed_when: true
+            - name: Create the Jellyfin administrator through the first-run wizard
+              ansible.builtin.uri:
+                url: "{{ jellyfin_molecule_url }}/Startup/User"
+                method: POST
+                body_format: json
+                body:
+                  Name: "{{ jellyfin_molecule_admin_username }}"
+                  Password: "{{ jellyfin_molecule_admin_password }}"
+                status_code: [204]
+              changed_when: true
 
-        - name: Complete the Jellyfin first-run wizard
-          ansible.builtin.uri:
-            url: "{{ jellyfin_molecule_url }}/Startup/Complete"
-            method: POST
-            status_code: [204]
-          changed_when: true
+            - name: Complete the Jellyfin first-run wizard
+              ansible.builtin.uri:
+                url: "{{ jellyfin_molecule_url }}/Startup/Complete"
+                method: POST
+                status_code: [204]
+              changed_when: true
+
+            - name: Record that the Jellyfin first-run wizard was completed
+              ansible.builtin.set_fact:
+                jellyfin_molecule_wizard_completed: true
 
         - name: Authenticate against Jellyfin as the administrator
           ansible.builtin.uri:
