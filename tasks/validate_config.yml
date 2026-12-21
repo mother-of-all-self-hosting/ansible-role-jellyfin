@@ -17,6 +17,8 @@
     - { "old": "jellyfin_timezone", "new": "jellyfin_environment_variables_tz" }
     - { "old": "jellyfin_container_additional_environment_variables", "new": "jellyfin_environment_variables_additional_variables" }
     - { "old": "jellyfin_container_image_force_pull", "new": "<removed> (the new community.docker.docker_image_pull module handles this natively)" }
+    - { "old": "jellyfin_http_header_xss_protection", "new": "<removed> (deprecated; use jellyfin_http_header_content_security_policy instead)" }
+    - { "old": "jellyfin_floc_optout_enabled", "new": "<removed> (FLoC opt-out setting is obsolete)" }
 
 # NOTE: Make sure to re-add the task to check configurations if necessary
 
