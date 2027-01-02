@@ -5,7 +5,7 @@
     "linuxserver.io tags this image `<Jellyfin version>ubu<base>-ls<build>` (e.g. `12.1ubu2604-ls50`). Since Jellyfin 12 it no longer adds a plain `<version>` tag, which is all that strict semver used to find, so Renovate stopped seeing new releases. The rule below reduces every tag to its Jellyfin version before comparing; the arch-prefixed, `version-*` and date-based (2020-2021) tags do not match it and are discarded. `loose` versioning (set in defaults/main.yml) is needed because Jellyfin 12 uses two-part versions (`12.1`)."
   ],
   "extends": [
-    "github>mother-of-all-self-hosting/renovate-config#v1.3.0"
+    "github>mother-of-all-self-hosting/renovate-config#v1.4.0"
   ],
   "packageRules": [
     {
